@@ -1,0 +1,85 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/lib/db";
+import { canModerate, getCurrentUser, requireUser } from "@/lib/session";
+import { fieldErrors, PostSchema, ThreadSchema, type FormState } from "@/lib/validation";
+
+export async function createThread(forumSlug: string, _state: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser(`/forums/${forumSlug}/new`);
+  const parsed = ThreadSchema.safeParse({ title: formData.get("title"), body: formData.get("body") });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  const forum = await db.forum.findUnique({ where: { slug: forumSlug }, select: { id: true } });
+  if (!forum) return { message: "This forum no longer exists." };
+
+  const thread = await db.thread.create({
+    data: {
+      forumId: forum.id,
+      authorId: user.id,
+      title: parsed.data.title,
+      posts: { create: { authorId: user.id, body: parsed.data.body } },
+    },
+  });
+  redirect(`/threads/${thread.id}`);
+}
+
+export async function replyToThread(threadId: string, _state: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser(`/threads/${threadId}`);
+  const parsed = PostSchema.safeParse({ body: formData.get("body") });
+  if (!parsed.success) return { errors: fieldErrors(parsed.error) };
+
+  const thread = await db.thread.findUnique({ where: { id: threadId }, select: { locked: true } });
+  if (!thread) return { message: "This thread no longer exists." };
+  if (thread.locked && !canModerate(user)) return { message: "This thread is locked." };
+
+  await db.$transaction([
+    db.post.create({ data: { threadId, authorId: user.id, body: parsed.data.body } }),
+    db.thread.update({ where: { id: threadId }, data: { lastActivityAt: new Date() } }),
+  ]);
+  revalidatePath(`/threads/${threadId}`);
+  return { message: "ok" };
+}
+
+export async function toggleVote(postId: string) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const post = await db.post.findUnique({ where: { id: postId }, select: { threadId: true, authorId: true } });
+  if (!post || post.authorId === user.id) return;
+  const key = { userId_postId: { userId: user.id, postId } };
+  const existing = await db.postVote.findUnique({ where: key });
+  if (existing) await db.postVote.delete({ where: key });
+  else await db.postVote.create({ data: { userId: user.id, postId } });
+  revalidatePath(`/threads/${post.threadId}`);
+}
+
+/** The thread author or a moderator marks (or unmarks) a reply as the answer. */
+export async function toggleAccepted(threadId: string, postId: string) {
+  const user = await requireUser();
+  const thread = await db.thread.findUnique({ where: { id: threadId }, select: { authorId: true, acceptedPostId: true } });
+  if (!thread || (thread.authorId !== user.id && !canModerate(user))) return;
+  const post = await db.post.findFirst({ where: { id: postId, threadId }, select: { id: true } });
+  if (!post) return;
+  await db.thread.update({
+    where: { id: threadId },
+    data: { acceptedPostId: thread.acceptedPostId === postId ? null : postId },
+  });
+  revalidatePath(`/threads/${threadId}`);
+}
+
+export async function moderateThread(threadId: string, action: "pin" | "unpin" | "lock" | "unlock") {
+  const user = await requireUser();
+  if (!canModerate(user)) return;
+  const data = { pin: { pinned: true }, unpin: { pinned: false }, lock: { locked: true }, unlock: { locked: false } }[action];
+  await db.thread.update({ where: { id: threadId }, data });
+  revalidatePath(`/threads/${threadId}`);
+}
+
+/** Moderators hide a post (kept in the database for review). */
+export async function setPostHidden(postId: string, hidden: boolean) {
+  const user = await requireUser();
+  if (!canModerate(user)) return;
+  const post = await db.post.update({ where: { id: postId }, data: { hidden }, select: { threadId: true } });
+  revalidatePath(`/threads/${post.threadId}`);
+}
