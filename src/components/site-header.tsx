@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { logout } from "@/app/actions/auth";
-import { getCurrentUser, hasRole } from "@/lib/session";
+import { canModerate, getCurrentUser, hasRole } from "@/lib/session";
 import { Logo } from "./logo";
 
 const nav = [
   { href: "/programmes", label: "Programmes" },
-  { href: "/prep", label: "Entrance exams" },
   { href: "/forums", label: "Forums" },
+  { href: "/entrance-exams", label: "Entrance exams" },
 ];
 
 export async function SiteHeader() {
@@ -23,6 +23,16 @@ export async function SiteHeader() {
               {n.label}
             </Link>
           ))}
+          {hasRole(user, "TEACHER", "ADMIN") && (
+            <Link href="/manage" className="whitespace-nowrap py-1 font-semibold text-brick hover:text-brick-2">
+              Teach
+            </Link>
+          )}
+          {canModerate(user) && !hasRole(user, "ADMIN") && (
+            <Link href="/moderation" className="whitespace-nowrap py-1 text-ink-2 hover:text-ink">
+              Reports
+            </Link>
+          )}
           {hasRole(user, "ADMIN") && (
             <Link href="/admin" className="whitespace-nowrap py-1 text-ink-2 hover:text-ink">
               Admin
@@ -35,9 +45,9 @@ export async function SiteHeader() {
               <Link href="/dashboard" className="font-medium hover:text-brick">
                 My courses
               </Link>
-              <span className="hidden h-8 w-8 items-center justify-center rounded-full bg-sky text-xs font-bold text-ink sm:flex" title={user.name}>
+              <Link href="/account" aria-label="My account" title={user.name} className="flex h-8 w-8 items-center justify-center rounded-full bg-sky text-xs font-bold text-ink hover:brightness-95">
                 {initials(user.name)}
-              </span>
+              </Link>
               <form action={logout}>
                 <button className="text-ink-2 hover:text-ink">Sign out</button>
               </form>

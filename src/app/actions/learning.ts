@@ -23,9 +23,10 @@ export async function setLessonComplete(lessonId: string, done: boolean) {
   if (!user) redirect("/login");
   const lesson = await db.lesson.findUnique({
     where: { id: lessonId },
-    select: { section: { select: { course: { select: { id: true, slug: true } } } } },
+    select: { kind: true, section: { select: { course: { select: { id: true, slug: true } } } } },
   });
-  if (!lesson) return;
+  // A quiz is completed by passing it, not by ticking a box.
+  if (!lesson || lesson.kind === "QUIZ") return;
   const courseId = lesson.section.course.id;
   if (done) {
     await db.$transaction([

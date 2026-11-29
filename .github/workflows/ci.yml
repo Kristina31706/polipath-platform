@@ -1,0 +1,62 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: polipath
+          POSTGRES_PASSWORD: polipath
+          POSTGRES_DB: polipath
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U polipath" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://polipath:polipath@localhost:5432/polipath
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npx prisma db seed
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  # Builds and starts the same package a live server runs (database, site, HTTPS) and checks it answers.
+  server-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the full stack
+        run: |
+          printf 'SITE_DOMAIN=localhost\nDB_PASSWORD=citestpassword123\n' > .env.production
+          docker compose --env-file .env.production up -d --build
+      - name: Wait for the site
+        run: |
+          for i in $(seq 1 60); do
+            if curl -ksf https://localhost/programmes > /dev/null; then echo "Site is up"; exit 0; fi
+            sleep 5
+          done
+          docker compose --env-file .env.production logs
+          exit 1
+      - name: Create an admin and check sign-in page
+        run: |
+          docker compose --env-file .env.production exec -T \
+            -e ADMIN_EMAIL=ci@example.com -e ADMIN_PASSWORD=ci-test-password-123 app npm run admin:create
+          curl -ksf https://localhost/login > /dev/null
+          if docker compose --env-file .env.production logs app | grep -qi "openssl"; then
+            echo "Unexpected OpenSSL warning"; exit 1
+          fi

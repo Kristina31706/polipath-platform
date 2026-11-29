@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { moderateThread, replyToThread, setPostHidden, toggleAccepted, toggleVote } from "@/app/actions/forums";
+import { deletePost, moderateThread, replyToThread, reportPost, setPostHidden, toggleAccepted, toggleVote } from "@/app/actions/forums";
+import { ConfirmButton } from "@/components/manage/confirm-button";
 import { ReplyForm } from "@/components/forum-forms";
 import { Markdown } from "@/components/markdown";
 import { Badge, Card } from "@/components/ui";
@@ -30,8 +31,9 @@ export async function generateMetadata({ params }: PageProps<"/threads/[id]">): 
   return { title: t?.title ?? "Thread" };
 }
 
-export default async function ThreadPage({ params }: PageProps<"/threads/[id]">) {
+export default async function ThreadPage({ params, searchParams }: PageProps<"/threads/[id]">) {
   const { id } = await params;
+  const { reported } = await searchParams;
   const [thread, user] = await Promise.all([getThread(id), getCurrentUser()]);
   if (!thread) notFound();
 
@@ -74,6 +76,8 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
         </div>
       )}
 
+      {reported && <p className="mt-4 rounded-lg bg-ok/10 px-3 py-2 text-sm text-ok">Thank you. The moderators will look at your report.</p>}
+
       <div className="mt-6 space-y-4">
         {first && renderPost(first, true)}
         {replies.length > 0 && (
@@ -101,20 +105,25 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
 
   function renderPost(post: NonNullable<typeof first>, isQuestion = false) {
     const accepted = post.id === thread!.acceptedPostId;
-    const staff = post.author.roles.some((r) => r === "TEACHER" || r === "ADMIN");
+    const staff = post.author?.roles.some((r) => r === "TEACHER" || r === "ADMIN") ?? false;
+    const authorName = post.author?.name ?? "Deleted user";
+    const mine = !!user && user.id === post.authorId;
+    const othersReplied = thread!.posts.some((p) => p.id !== post.id && p.authorId !== post.authorId);
+    const canDelete = mod || (mine && (!isQuestion || !othersReplied));
     return (
       <Card key={post.id} className={`${accepted ? "border-ok ring-1 ring-ok" : ""} ${post.hidden ? "opacity-60" : ""}`}>
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky text-xs font-bold">{post.author.name[0]}</span>
-          <span className="font-semibold">{post.author.name}</span>
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky text-xs font-bold">{authorName[0]}</span>
+          <span className="font-semibold">{authorName}</span>
           {staff && <Badge tone="brick">Teacher</Badge>}
           <span className="text-ink-2" title={formatDate(post.createdAt)}>{timeAgo(post.createdAt)}</span>
+          {post.editedAt && <span className="text-ink-2">· edited</span>}
           {accepted && <Badge tone="ok">✓ Accepted answer</Badge>}
           {post.hidden && <Badge>Hidden by a moderator</Badge>}
         </div>
         <Markdown>{post.body}</Markdown>
         <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
-          {user && user.id !== post.author.id ? (
+          {user && !mine ? (
             <form action={toggleVote.bind(null, post.id)}>
               <button className={`btn-ghost ${myVotes.has(post.id) ? "border-brick text-brick" : ""}`} aria-pressed={myVotes.has(post.id)}>
                 ▲ {post._count.votes}
@@ -127,6 +136,24 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
             <form action={toggleAccepted.bind(null, thread!.id, post.id)}>
               <button className="btn-ghost">{accepted ? "Unmark answer" : "Mark as answer"}</button>
             </form>
+          )}
+          {(mine || mod) && (!thread!.locked || mod) && (
+            <Link href={`/posts/${post.id}/edit`} className="text-ink-2 underline underline-offset-2">Edit</Link>
+          )}
+          {canDelete && (
+            <form action={deletePost.bind(null, post.id)}>
+              <ConfirmButton className="text-ink-2 underline underline-offset-2" message={isQuestion ? "Delete this whole thread?" : "Delete this reply?"}>Delete</ConfirmButton>
+            </form>
+          )}
+          {user && !mine && (
+            <details className="relative">
+              <summary className="cursor-pointer list-none text-ink-2 underline underline-offset-2">Report</summary>
+              <form action={reportPost.bind(null, post.id)} className="absolute right-0 z-10 mt-2 w-72 rounded-xl border border-line bg-card p-3 shadow-lg sm:left-0 sm:right-auto">
+                <label className="label" htmlFor={`report-${post.id}`}>What is wrong with this post?</label>
+                <textarea id={`report-${post.id}`} name="reason" required minLength={3} maxLength={500} rows={3} className="input text-sm" />
+                <button className="btn-primary mt-2">Send report</button>
+              </form>
+            </details>
           )}
           {mod && (
             <form action={setPostHidden.bind(null, post.id, !post.hidden)}>
