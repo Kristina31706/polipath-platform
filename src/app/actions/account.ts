@@ -6,14 +6,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { db } from "@/lib/db";
 import { createSession, deleteAllSessions, deleteSession, hasRole, requireUser } from "@/lib/session";
-import { fieldErrors, type FormState } from "@/lib/validation";
-
-const PasswordRule = z
-  .string()
-  .min(8, { error: "Use at least 8 characters." })
-  .max(200)
-  .regex(/[a-zA-Z]/, { error: "Include at least one letter." })
-  .regex(/[0-9]/, { error: "Include at least one number." });
+import { fieldErrors, PasswordRule, type FormState } from "@/lib/validation";
 
 export async function updateProfile(_state: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser("/account");

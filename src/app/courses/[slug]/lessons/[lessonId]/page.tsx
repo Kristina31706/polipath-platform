@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { VideoEmbed } from "@/components/video-embed";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { setLessonComplete } from "@/app/actions/learning";
@@ -92,7 +93,7 @@ export default async function LessonPage({ params }: Props) {
           <Card className="p-6 sm:p-10">
             {lesson.videoUrl && isEmbeddableVideo(lesson.videoUrl) && (
               <div className="mb-6 aspect-video overflow-hidden rounded-xl bg-ink">
-                <iframe src={lesson.videoUrl} title={lesson.title} className="h-full w-full" allowFullScreen />
+                <VideoEmbed src={lesson.videoUrl} title={lesson.title} />
               </div>
             )}
             {videos.map((v) => (

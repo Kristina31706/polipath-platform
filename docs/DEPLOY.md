@@ -56,6 +56,21 @@ docker compose --env-file .env.production exec \
 
 Now open `https://your-domain`, sign in, and you will see **Teach** and **Admin** in the menu.
 
+### 7. Fill in your details
+
+Open **Admin > Site pages** and enter who runs the site, your address and a contact email. They appear in the privacy policy and terms of use, which you can also edit there. The built-in texts describe what the site really stores, but they are a starting point and not legal advice, so have them checked before you open the site to students.
+
+### 8. Turn on email
+
+The site sends three kinds of email: "forgotten password" links, the link that confirms a new member's address, and notices to you about contact messages and teaching applications. To send them it needs an email service (any provider that gives you "SMTP" details; many have a free tier that is enough for 1,000 students).
+
+1. Create an account with an email service and verify your domain there, following their instructions. This step is what keeps your emails out of spam folders.
+2. Put the details they give you in `.env.production`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM`.
+3. Run `docker compose --env-file .env.production up -d` again.
+4. Open **Admin > Site pages** and press "Send me a test email".
+
+Until email is set up the site still works: an admin can create a temporary password for anyone under Admin > Users.
+
 ## Everyday tasks
 
 | Task | Command (run inside the `polipath-platform` folder) |
@@ -84,6 +99,7 @@ gunzip -c backup-2027-01-01.sql.gz | docker compose --env-file .env.production e
 
 ## Good to know
 
-- **Forgotten passwords.** The site does not send email yet. An admin opens Admin > Users, picks the person and presses "Create temporary password"; the site shows it once, which you pass on to them.
+- **Forgotten passwords.** With email turned on, people use "Forgot it?" on the sign-in page. Without it, an admin opens Admin > Users, picks the person and presses "Create temporary password".
+- **Is it up?** `https://your-domain/api/health` answers `{"status":"ok"}` when the site and database work. Any free uptime monitor can watch that address and warn you.
 - **Upload size.** `MAX_UPLOAD_MB` in `.env.production` sets the largest file (default 500 MB). Very long videos are better hosted on YouTube or Vimeo (unlisted) and pasted as a link in the lesson.
 - **Running on one server only.** Sign-in rate limiting and uploaded files live on this one server. That is right for this size; it would need changes before running several copies behind a load balancer.

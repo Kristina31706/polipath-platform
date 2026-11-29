@@ -3,11 +3,14 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { Badge, Card, PageHeader, ProgressBar } from "@/components/ui";
+import { VerifyEmailNotice } from "@/components/site-forms";
+import { mailConfigured } from "@/lib/mail";
 
 export const metadata: Metadata = { title: "My courses" };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const user = await requireUser("/dashboard");
+  const passwordChanged = (await searchParams).password === "changed";
   const [enrollments, programme] = await Promise.all([
     db.enrollment.findMany({
       where: { userId: user.id },
@@ -47,6 +50,8 @@ export default async function DashboardPage() {
         )}
       </PageHeader>
       <div className="mx-auto max-w-6xl space-y-10 px-4 py-8">
+        {passwordChanged && <p role="status" className="rounded-xl bg-ok/10 px-4 py-3 text-sm">Your new password is saved and you are signed in.</p>}
+        {!user.emailVerifiedAt && mailConfigured() && <VerifyEmailNotice email={user.email} />}
         {enrollments.length === 0 && (
           <Card>
             <p className="text-ink-2">You are not following any course yet.</p>

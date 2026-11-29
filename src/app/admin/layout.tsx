@@ -6,6 +6,9 @@ const tabs = [
   ["/admin/users", "Users"],
   ["/admin/programmes", "Programmes"],
   ["/admin/forums", "Forums"],
+  ["/admin/applications", "Applications"],
+  ["/admin/messages", "Messages"],
+  ["/admin/pages", "Site pages"],
   ["/moderation", "Reports"],
   ["/manage", "Courses"],
 ] as const;

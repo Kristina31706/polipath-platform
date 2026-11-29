@@ -53,10 +53,17 @@ model User {
   yearOfStudy  Int?
   // Suspended accounts cannot sign in.
   suspendedAt  DateTime?
+  // Set when the person clicks the link in the confirmation email.
+  emailVerifiedAt DateTime?
+  // When the person agreed to the terms of use and privacy policy.
+  termsAcceptedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   sessions    Session[]
+  emailTokens EmailToken[]
+  contactMessages ContactMessage[]
+  teacherApplications TeacherApplication[]
   enrollments Enrollment[]
   teaching    CourseTeacher[]
   progress    LessonProgress[]
@@ -81,6 +88,59 @@ model Session {
 // ---------- Site settings ----------
 
 // Small pieces of text the admin can change, such as the link to the entrance-exam courses.
+enum EmailTokenKind {
+  PASSWORD_RESET
+  VERIFY_EMAIL
+}
+
+// One-time links sent by email. Only the SHA-256 hash of the token is stored.
+model EmailToken {
+  id        String         @id
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      EmailTokenKind
+  expiresAt DateTime
+  createdAt DateTime       @default(now())
+
+  @@index([userId, kind])
+}
+
+// Messages sent through the contact form.
+model ContactMessage {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  body      String
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  handledAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([handledAt, createdAt])
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// A member asking to become a teacher on the platform.
+model TeacherApplication {
+  id         String            @id @default(cuid())
+  userId     String
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subjects   String
+  background String
+  motivation String
+  status     ApplicationStatus @default(PENDING)
+  decidedAt  DateTime?
+  createdAt  DateTime          @default(now())
+
+  @@index([status, createdAt])
+}
+
 model Setting {
   key   String @id
   value String

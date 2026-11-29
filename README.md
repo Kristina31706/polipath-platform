@@ -9,7 +9,8 @@ Structure: **Programme > Year > Course > Section > Lesson or Quiz**. Forums exis
 - **Students** create their own account, pick a programme and year, enrol in courses, read lessons, download materials, take quizzes, track progress and use the forums.
 - **Teachers** (menu "Teach") build courses in the browser: sections, lessons with formatted text, images, uploaded files and videos, quizzes with single or multiple choice questions, time limits, attempt limits, pass mark and penalty for wrong answers. They see enrolled students and quiz results.
 - **Moderators** handle reported posts, pin, lock and hide.
-- **Admins** (menu "Admin") manage users and roles, reset passwords, suspend accounts, edit programmes and forums, and set the link on the "Entrance exams" page.
+- **Everyone**: forgotten-password links and email confirmation by email, contact form, "Teach with us" application, privacy policy, terms of use and cookie pages, data download and account deletion.
+- **Admins** (menu "Admin") manage users and roles, reset passwords, suspend accounts, edit programmes and forums, read contact messages, decide teaching applications, edit the legal pages and owner details, and set the link on the "Entrance exams" page.
 
 ## Putting it online
 
