@@ -24,19 +24,19 @@ export default async function ProgrammesPage({ searchParams }: PageProps<"/progr
 
   return (
     <>
-      <PageHeader eyebrow="Catalogue" title="Bachelor programmes in English">
-        Pick your degree to see its courses for year 1, 2 and 3. Programme language is taken from the official university
-        catalogues; always check your call for applications.
+      <PageHeader eyebrow="Catalogue" title="Bachelor programmes">
+        Pick your degree to see its courses for year 1, 2 and 3. These are the Politecnico di Torino bachelors that the
+        official catalogue lists with English as a teaching language.
       </PageHeader>
       <div className="mx-auto max-w-6xl px-4 py-8">
-        <div className="mb-8 flex flex-wrap gap-2">
+        {all.length > 1 && <div className="mb-8 flex flex-wrap gap-2">
           <FilterLink href="/programmes" active={!filter}>All</FilterLink>
           {all.map((u) => (
             <FilterLink key={u.slug} href={`/programmes?university=${u.slug}`} active={filter === u.slug}>
               {u.shortName}
             </FilterLink>
           ))}
-        </div>
+        </div>}
         {universities.map((u) => (
           <section key={u.id} className="mb-12">
             <h2 className="font-serif text-2xl font-bold">

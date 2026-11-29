@@ -43,3 +43,16 @@ export function ReplyForm({ action }: { action: Action }) {
     </form>
   );
 }
+
+export function EditPostForm({ action, body }: { action: Action; body: string }) {
+  const [state, formAction, pending] = useActionState(action, undefined);
+  return (
+    <form action={formAction} className="space-y-3">
+      <label htmlFor="body" className="label">Message</label>
+      <textarea id="body" name="body" required rows={8} defaultValue={body} className="input" />
+      <FieldError errors={state?.errors?.body} />
+      {state?.message && <p className="text-sm text-brick">{state.message}</p>}
+      <button disabled={pending} className="btn-primary">{pending ? "Saving…" : "Save changes"}</button>
+    </form>
+  );
+}

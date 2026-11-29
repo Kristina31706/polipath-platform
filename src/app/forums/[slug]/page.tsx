@@ -5,15 +5,19 @@ import { db } from "@/lib/db";
 import { timeAgo } from "@/lib/format";
 import { Badge, Card, PageHeader } from "@/components/ui";
 
-async function getForum(slug: string) {
+const PAGE_SIZE = 30;
+
+async function getForum(slug: string, page = 1) {
   return db.forum.findUnique({
     where: { slug },
     include: {
       course: { select: { slug: true, title: true } },
       programme: { select: { slug: true, name: true } },
+      _count: { select: { threads: true } },
       threads: {
         orderBy: [{ pinned: "desc" }, { lastActivityAt: "desc" }],
-        take: 50,
+        take: PAGE_SIZE,
+        skip: (page - 1) * PAGE_SIZE,
         include: {
           author: { select: { name: true } },
           _count: { select: { posts: { where: { hidden: false } } } },
@@ -28,10 +32,13 @@ export async function generateMetadata({ params }: PageProps<"/forums/[slug]">):
   return { title: f?.title ?? "Forum" };
 }
 
-export default async function ForumPage({ params }: PageProps<"/forums/[slug]">) {
+export default async function ForumPage({ params, searchParams }: PageProps<"/forums/[slug]">) {
   const { slug } = await params;
-  const forum = await getForum(slug);
+  const page = Math.max(1, Math.floor(Number((await searchParams).page)) || 1);
+  const forum = await getForum(slug, page);
   if (!forum) notFound();
+
+  const pages = Math.max(1, Math.ceil(forum._count.threads / PAGE_SIZE));
 
   const parent = forum.course
     ? { href: `/courses/${forum.course.slug}`, label: forum.course.title }
@@ -70,7 +77,7 @@ export default async function ForumPage({ params }: PageProps<"/forums/[slug]">)
                       <span>{t.title}</span>
                     </p>
                     <p className="text-sm text-ink-2">
-                      {t.author.name} · {timeAgo(t.lastActivityAt)}
+                      {t.author?.name ?? "Deleted user"} · {timeAgo(t.lastActivityAt)}
                     </p>
                   </div>
                   <p className="shrink-0 text-sm text-ink-2">{replies} {replies === 1 ? "reply" : "replies"}</p>
@@ -78,6 +85,13 @@ export default async function ForumPage({ params }: PageProps<"/forums/[slug]">)
               );
             })}
           </Card>
+        )}
+        {pages > 1 && (
+          <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
+            {page > 1 ? <Link href={`/forums/${slug}?page=${page - 1}`} className="btn-ghost">← Newer</Link> : <span />}
+            <span className="text-ink-2">Page {page} of {pages}</span>
+            {page < pages ? <Link href={`/forums/${slug}?page=${page + 1}`} className="btn-ghost">Older →</Link> : <span />}
+          </nav>
         )}
       </div>
     </>

@@ -11,7 +11,7 @@ const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], w
 export const metadata: Metadata = {
   title: { default: "PoliPath", template: "%s · PoliPath" },
   description:
-    "Courses, lessons and a student community for the English-taught bachelor programmes at Politecnico di Milano and Politecnico di Torino.",
+    "Courses, lessons, quizzes and a student community for bachelor students at Politecnico di Torino, in English.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

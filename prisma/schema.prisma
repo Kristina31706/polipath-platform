@@ -23,9 +23,14 @@ enum TeachingLanguage {
   MIXED // partly English, partly Italian
 }
 
-enum CourseKind {
-  DEGREE // a course inside a bachelor programme
-  ENTRANCE_PREP // preparation for an admission test (ARCHED, TIL-A, ...)
+enum LessonKind {
+  TEXT // reading, video and files
+  QUIZ // a graded quiz
+}
+
+enum QuestionType {
+  SINGLE // exactly one correct choice
+  MULTIPLE // one or more correct choices, all must be selected
 }
 
 enum ForumScope {
@@ -46,6 +51,8 @@ model User {
   programmeId  String?
   programme    Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
   yearOfStudy  Int?
+  // Suspended accounts cannot sign in.
+  suspendedAt  DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -56,6 +63,8 @@ model User {
   threads     Thread[]
   posts       Post[]
   votes       PostVote[]
+  attempts    QuizAttempt[]
+  reports     Report[]
 }
 
 model Session {
@@ -67,6 +76,14 @@ model Session {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// ---------- Site settings ----------
+
+// Small pieces of text the admin can change, such as the link to the entrance-exam courses.
+model Setting {
+  key   String @id
+  value String
 }
 
 // ---------- Catalogue ----------
@@ -111,7 +128,6 @@ model Course {
   title       String
   summary     String     @default("")
   description String     @default("")
-  kind        CourseKind @default(DEGREE)
   programmeId String?
   programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
   year        Int? // 1, 2 or 3 for degree courses
@@ -127,6 +143,7 @@ model Course {
   teachers    CourseTeacher[]
   enrollments Enrollment[]
   forums      Forum[]
+  media       Media[]
 
   @@index([programmeId, year])
 }
@@ -167,9 +184,9 @@ model Lesson {
   id              String   @id @default(cuid())
   sectionId       String
   section         Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
-  slug            String
+  kind            LessonKind @default(TEXT)
   title           String
-  // Lesson text in Markdown.
+  // Lesson text in Markdown. For a quiz, this is the introduction.
   body            String   @default("")
   videoUrl        String?
   durationMinutes Int?
@@ -182,18 +199,37 @@ model Lesson {
 
   attachments Attachment[]
   progress    LessonProgress[]
+  quiz        Quiz?
 
   @@index([sectionId, position])
 }
 
+// A file attached to a lesson. Stored on the platform's own disk (storageKey).
 model Attachment {
-  id        String  @id @default(cuid())
-  lessonId  String
-  lesson    Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  name      String
-  url       String
-  mimeType  String?
-  sizeBytes Int?
+  id         String   @id @default(cuid())
+  lessonId   String
+  lesson     Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  name       String
+  storageKey String   @unique
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+
+  @@index([lessonId])
+}
+
+// An image uploaded by a teacher to embed in lesson text or quiz questions.
+model Media {
+  id         String   @id @default(cuid())
+  courseId   String
+  course     Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  name       String
+  storageKey String   @unique
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+
+  @@index([courseId])
 }
 
 model LessonProgress {
@@ -204,6 +240,86 @@ model LessonProgress {
   completedAt DateTime @default(now())
 
   @@id([userId, lessonId])
+}
+
+// ---------- Quizzes ----------
+
+model Quiz {
+  id               String  @id @default(cuid())
+  lessonId         String  @unique
+  lesson           Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  // No limit when null.
+  timeLimitMinutes Int?
+  maxAttempts      Int?
+  passPercent      Int     @default(60)
+  // Points taken away for a wrong answer (0 = no penalty). Blank answers never lose points.
+  wrongPenalty     Float   @default(0)
+  shuffleQuestions Boolean @default(false)
+  shuffleChoices   Boolean @default(false)
+  // Show correct answers and explanations after submitting.
+  showAnswers      Boolean @default(true)
+
+  questions Question[]
+  attempts  QuizAttempt[]
+}
+
+model Question {
+  id          String       @id @default(cuid())
+  quizId      String
+  quiz        Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  position    Int
+  type        QuestionType @default(SINGLE)
+  // Markdown, so questions can include images and tables.
+  text        String
+  explanation String       @default("")
+  points      Float        @default(1)
+
+  choices Choice[]
+  answers AttemptAnswer[]
+
+  @@index([quizId, position])
+}
+
+model Choice {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  position   Int
+  text       String
+  isCorrect  Boolean  @default(false)
+
+  @@index([questionId, position])
+}
+
+model QuizAttempt {
+  id          String    @id @default(cuid())
+  quizId      String
+  quiz        Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startedAt   DateTime  @default(now())
+  // Answers are locked after this moment (null = no time limit).
+  deadlineAt  DateTime?
+  submittedAt DateTime?
+  // Order in which this student sees the questions.
+  questionIds String[]
+  score       Float?
+  maxScore    Float?
+  passed      Boolean?
+
+  answers AttemptAnswer[]
+
+  @@index([quizId, userId])
+}
+
+model AttemptAnswer {
+  attemptId  String
+  attempt    QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  choiceIds  String[]
+
+  @@id([attemptId, questionId])
 }
 
 // ---------- Community ----------
@@ -226,8 +342,9 @@ model Thread {
   id             String   @id @default(cuid())
   forumId        String
   forum          Forum    @relation(fields: [forumId], references: [id], onDelete: Cascade)
-  authorId       String
-  author         User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  // Null when the author deleted their account; the thread stays.
+  authorId       String?
+  author         User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
   title          String
   pinned         Boolean  @default(false)
   locked         Boolean  @default(false)
@@ -244,16 +361,31 @@ model Post {
   id        String    @id @default(cuid())
   threadId  String
   thread    Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  authorId  String
-  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
   body      String
   hidden    Boolean   @default(false)
   createdAt DateTime  @default(now())
   editedAt  DateTime?
 
-  votes PostVote[]
+  votes   PostVote[]
+  reports Report[]
 
   @@index([threadId, createdAt])
+}
+
+// A student flags a post for the moderators.
+model Report {
+  id         String    @id @default(cuid())
+  postId     String
+  post       Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reporterId String?
+  reporter   User?     @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+  reason     String
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+
+  @@index([resolvedAt, createdAt])
 }
 
 model PostVote {

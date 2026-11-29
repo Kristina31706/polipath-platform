@@ -15,7 +15,7 @@ export async function getCourseOutline(slug: string) {
           lessons: {
             where: { published: true },
             orderBy: { position: "asc" },
-            select: { id: true, title: true, durationMinutes: true, isFreePreview: true },
+            select: { id: true, title: true, kind: true, durationMinutes: true, isFreePreview: true },
           },
         },
       },

@@ -27,6 +27,11 @@ export async function createSession(userId: string) {
   });
 }
 
+/** Signs the user out everywhere, for example after a password change. */
+export async function deleteAllSessions(userId: string) {
+  await db.session.deleteMany({ where: { userId } });
+}
+
 /** Deletes the current session. Call from a Server Action. */
 export async function deleteSession() {
   const store = await cookies();
@@ -53,11 +58,12 @@ export const getCurrentUser = cache(async () => {
           roles: true,
           programmeId: true,
           yearOfStudy: true,
+          suspendedAt: true,
         },
       },
     },
   });
-  if (!session || session.expiresAt < new Date()) return null;
+  if (!session || session.expiresAt < new Date() || session.user.suspendedAt) return null;
   return session.user;
 });
 

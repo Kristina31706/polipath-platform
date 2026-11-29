@@ -35,5 +35,5 @@ export async function saveOnboarding(formData: FormData) {
       skipDuplicates: true,
     });
   }
-  redirect(year ? "/dashboard" : "/prep");
+  redirect(year ? "/dashboard" : "/entrance-exams");
 }

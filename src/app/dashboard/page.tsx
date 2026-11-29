@@ -32,8 +32,6 @@ export default async function DashboardPage() {
     ),
   );
 
-  const prep = enrollments.filter((e) => e.course.kind === "ENTRANCE_PREP");
-  const degree = enrollments.filter((e) => e.course.kind === "DEGREE");
 
   return (
     <>
@@ -54,19 +52,15 @@ export default async function DashboardPage() {
             <p className="text-ink-2">You are not following any course yet.</p>
             <div className="mt-4 flex flex-wrap gap-3">
               <Link href="/programmes" className="btn-primary">Browse programmes</Link>
-              <Link href="/prep" className="btn-secondary">Entrance exam prep</Link>
             </div>
           </Card>
         )}
-        {[
-          ["Entrance exam preparation", prep],
-          ["My degree courses", degree],
-        ].map(([title, list]) =>
-          (list as typeof enrollments).length ? (
-            <section key={title as string}>
-              <h2 className="mb-4 font-serif text-2xl font-bold">{title as string}</h2>
+        {[["My courses", enrollments] as const].map(([title, list]) =>
+          list.length ? (
+            <section key={title}>
+              <h2 className="mb-4 font-serif text-2xl font-bold">{title}</h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {(list as typeof enrollments).map(({ course }) => {
+                {list.map(({ course }) => {
                   const ids = course.sections.flatMap((s) => s.lessons.map((l) => l.id));
                   const n = ids.filter((id) => done.has(id)).length;
                   return (

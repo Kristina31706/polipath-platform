@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { enroll } from "@/app/actions/learning";
 import { allLessons, getCompletedIds, getCourseOutline } from "@/lib/courses";
 import { db } from "@/lib/db";
+import { canManageCourse } from "@/lib/permissions";
 import { getCurrentUser } from "@/lib/session";
+import { Markdown } from "@/components/markdown";
 import { Badge, Card, DemoNotice, PageHeader, ProgressBar } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/courses/[slug]">): Promise<Metadata> {
@@ -15,7 +17,9 @@ export async function generateMetadata({ params }: PageProps<"/courses/[slug]">)
 export default async function CoursePage({ params }: PageProps<"/courses/[slug]">) {
   const { slug } = await params;
   const [course, user] = await Promise.all([getCourseOutline(slug), getCurrentUser()]);
-  if (!course || !course.published) notFound();
+  if (!course) notFound();
+  const manager = await canManageCourse(user, course.id);
+  if (!course.published && !manager) notFound();
 
   const lessons = allLessons(course);
   const completed = await getCompletedIds(user?.id, lessons.map((l) => l.id));
@@ -25,12 +29,9 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
   const next = lessons.find((l) => !completed.has(l.id)) ?? lessons[0];
   const forum = course.forums[0];
 
-  const eyebrow =
-    course.kind === "ENTRANCE_PREP"
-      ? "Entrance exam preparation"
-      : [course.programme?.name, course.year && `Year ${course.year}`, course.semester && `Semester ${course.semester}`]
-          .filter(Boolean)
-          .join(" · ");
+  const eyebrow = [course.programme?.name, course.year && `Year ${course.year}`, course.semester && `Semester ${course.semester}`]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
@@ -39,7 +40,15 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
       </PageHeader>
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[1fr_300px]">
         <div className="space-y-6">
+          {manager && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-sky-2 px-3 py-2 text-sm">
+              <span>{course.published ? "You can edit this course." : "Hidden from students (not published)."}</span>
+              <Link href={`/manage/courses/${course.id}`} className="font-semibold underline underline-offset-2">Edit course</Link>
+            </div>
+          )}
           {course.isDemo && <DemoNotice />}
+          {course.description.trim() && course.description !== course.summary && <Card><Markdown>{course.description}</Markdown></Card>}
+          {course.sections.length === 0 && <Card><p className="text-ink-2">Lessons will appear here soon.</p></Card>}
           {course.sections.map((section, i) => (
             <section key={section.id}>
               <h2 className="mb-3 flex items-baseline gap-3 font-serif text-xl font-bold">
@@ -59,6 +68,7 @@ export default async function CoursePage({ params }: PageProps<"/courses/[slug]"
                           {done ? "✓" : ""}
                         </span>
                         <span className="flex-1">{l.title}</span>
+                        {l.kind === "QUIZ" && <Badge tone="brick">Quiz</Badge>}
                         {l.isFreePreview && <Badge tone="sky">Free preview</Badge>}
                         {l.durationMinutes && <span className="text-xs text-ink-2">{l.durationMinutes} min</span>}
                       </Link>
