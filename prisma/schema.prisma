@@ -1,0 +1,266 @@
+// PoliPath data model.
+// Ladder: University > Programme > (year) > Course > Section > Lesson.
+// Forums attach at three levels: general, programme and course.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  MODERATOR
+  ADMIN
+}
+
+enum TeachingLanguage {
+  ENGLISH // taught entirely in English
+  MIXED // partly English, partly Italian
+}
+
+enum CourseKind {
+  DEGREE // a course inside a bachelor programme
+  ENTRANCE_PREP // preparation for an admission test (ARCHED, TIL-A, ...)
+}
+
+enum ForumScope {
+  GENERAL
+  PROGRAMME
+  COURSE
+}
+
+// ---------- People ----------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  roles        Role[]   @default([STUDENT])
+  // The degree the student is enrolled in at university (optional).
+  programmeId  String?
+  programme    Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  yearOfStudy  Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions    Session[]
+  enrollments Enrollment[]
+  teaching    CourseTeacher[]
+  progress    LessonProgress[]
+  threads     Thread[]
+  posts       Post[]
+  votes       PostVote[]
+}
+
+model Session {
+  // Stores a SHA-256 hash of the cookie token, never the token itself.
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ---------- Catalogue ----------
+
+model University {
+  id         String      @id @default(cuid())
+  slug       String      @unique
+  name       String
+  shortName  String
+  city       String
+  website    String
+  programmes Programme[]
+}
+
+model Programme {
+  id            String           @id @default(cuid())
+  slug          String           @unique
+  name          String
+  universityId  String
+  university    University       @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  language      TeachingLanguage @default(ENGLISH)
+  campus        String?
+  durationYears Int              @default(3)
+  description   String           @default("")
+  officialUrl   String?
+  // Admission test(s) used, as free text until verified per year (e.g. "TIL-A").
+  admissionTest String?
+  published     Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  courses  Course[]
+  forums   Forum[]
+  students User[]
+
+  @@index([universityId])
+}
+
+model Course {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  summary     String     @default("")
+  description String     @default("")
+  kind        CourseKind @default(DEGREE)
+  programmeId String?
+  programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: SetNull)
+  year        Int? // 1, 2 or 3 for degree courses
+  semester    Int? // 1 or 2
+  credits     Int? // ECTS
+  // Placeholder content that has not been checked against the official study plan.
+  isDemo      Boolean    @default(false)
+  published   Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  sections    Section[]
+  teachers    CourseTeacher[]
+  enrollments Enrollment[]
+  forums      Forum[]
+
+  @@index([programmeId, year])
+}
+
+model CourseTeacher {
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, userId])
+}
+
+model Enrollment {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, courseId])
+}
+
+// ---------- Content ----------
+
+model Section {
+  id       String   @id @default(cuid())
+  courseId String
+  course   Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title    String
+  position Int
+  lessons  Lesson[]
+
+  @@index([courseId, position])
+}
+
+model Lesson {
+  id              String   @id @default(cuid())
+  sectionId       String
+  section         Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  slug            String
+  title           String
+  // Lesson text in Markdown.
+  body            String   @default("")
+  videoUrl        String?
+  durationMinutes Int?
+  position        Int
+  // Free preview for visitors who are not signed in.
+  isFreePreview   Boolean  @default(false)
+  published       Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  attachments Attachment[]
+  progress    LessonProgress[]
+
+  @@index([sectionId, position])
+}
+
+model Attachment {
+  id        String  @id @default(cuid())
+  lessonId  String
+  lesson    Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  name      String
+  url       String
+  mimeType  String?
+  sizeBytes Int?
+}
+
+model LessonProgress {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  completedAt DateTime @default(now())
+
+  @@id([userId, lessonId])
+}
+
+// ---------- Community ----------
+
+model Forum {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  title       String
+  description String     @default("")
+  scope       ForumScope
+  programmeId String?
+  programme   Programme? @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  courseId    String?
+  course      Course?    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  position    Int        @default(0)
+  threads     Thread[]
+}
+
+model Thread {
+  id             String   @id @default(cuid())
+  forumId        String
+  forum          Forum    @relation(fields: [forumId], references: [id], onDelete: Cascade)
+  authorId       String
+  author         User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  title          String
+  pinned         Boolean  @default(false)
+  locked         Boolean  @default(false)
+  acceptedPostId String?  @unique
+  createdAt      DateTime @default(now())
+  lastActivityAt DateTime @default(now())
+
+  posts Post[]
+
+  @@index([forumId, pinned, lastActivityAt])
+}
+
+model Post {
+  id        String    @id @default(cuid())
+  threadId  String
+  thread    Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  hidden    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+
+  votes PostVote[]
+
+  @@index([threadId, createdAt])
+}
+
+model PostVote {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId String
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+}

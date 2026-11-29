@@ -1,0 +1,100 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { db } from "@/lib/db";
+import { requireUser } from "@/lib/session";
+import { Badge, Card, PageHeader, ProgressBar } from "@/components/ui";
+
+export const metadata: Metadata = { title: "My courses" };
+
+export default async function DashboardPage() {
+  const user = await requireUser("/dashboard");
+  const [enrollments, programme] = await Promise.all([
+    db.enrollment.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "asc" },
+      include: {
+        course: {
+          include: {
+            sections: { include: { lessons: { where: { published: true }, select: { id: true } } } },
+          },
+        },
+      },
+    }),
+    user.programmeId
+      ? db.programme.findUnique({ where: { id: user.programmeId }, include: { university: true, forums: { take: 1 } } })
+      : null,
+  ]);
+
+  const lessonIds = enrollments.flatMap((e) => e.course.sections.flatMap((s) => s.lessons.map((l) => l.id)));
+  const done = new Set(
+    (await db.lessonProgress.findMany({ where: { userId: user.id, lessonId: { in: lessonIds } }, select: { lessonId: true } })).map(
+      (r) => r.lessonId,
+    ),
+  );
+
+  const prep = enrollments.filter((e) => e.course.kind === "ENTRANCE_PREP");
+  const degree = enrollments.filter((e) => e.course.kind === "DEGREE");
+
+  return (
+    <>
+      <PageHeader eyebrow="Dashboard" title={`Ciao, ${user.name.split(" ")[0]}`}>
+        {programme ? (
+          <span className="flex flex-wrap items-center gap-2">
+            {programme.name}, {programme.university.shortName}
+            {user.yearOfStudy && <Badge tone="sky">Year {user.yearOfStudy}</Badge>}
+            <Link href="/onboarding" className="text-sm underline underline-offset-2">Change</Link>
+          </span>
+        ) : (
+          <Link href="/onboarding" className="underline underline-offset-2">Choose your programme</Link>
+        )}
+      </PageHeader>
+      <div className="mx-auto max-w-6xl space-y-10 px-4 py-8">
+        {enrollments.length === 0 && (
+          <Card>
+            <p className="text-ink-2">You are not following any course yet.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Link href="/programmes" className="btn-primary">Browse programmes</Link>
+              <Link href="/prep" className="btn-secondary">Entrance exam prep</Link>
+            </div>
+          </Card>
+        )}
+        {[
+          ["Entrance exam preparation", prep],
+          ["My degree courses", degree],
+        ].map(([title, list]) =>
+          (list as typeof enrollments).length ? (
+            <section key={title as string}>
+              <h2 className="mb-4 font-serif text-2xl font-bold">{title as string}</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {(list as typeof enrollments).map(({ course }) => {
+                  const ids = course.sections.flatMap((s) => s.lessons.map((l) => l.id));
+                  const n = ids.filter((id) => done.has(id)).length;
+                  return (
+                    <Link key={course.id} href={`/courses/${course.slug}`} className="group">
+                      <Card className="flex h-full flex-col transition group-hover:border-ink-2">
+                        {course.year && <p className="eyebrow">Year {course.year}{course.semester ? ` · Semester ${course.semester}` : ""}</p>}
+                        <h3 className="mt-1 mb-4 font-serif text-lg font-bold leading-snug">{course.title}</h3>
+                        <div className="mt-auto">
+                          <ProgressBar value={ids.length ? (n / ids.length) * 100 : 0} label={`${course.title} progress`} />
+                        </div>
+                      </Card>
+                    </Link>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null,
+        )}
+        {programme?.forums[0] && (
+          <Card className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="eyebrow">Community</p>
+              <p className="font-serif text-xl font-bold">{programme.forums[0].title}</p>
+            </div>
+            <Link href={`/forums/${programme.forums[0].slug}`} className="btn-ghost">Open forum →</Link>
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}
