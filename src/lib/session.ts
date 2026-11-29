@@ -59,6 +59,7 @@ export const getCurrentUser = cache(async () => {
           programmeId: true,
           yearOfStudy: true,
           suspendedAt: true,
+          emailVerifiedAt: true,
         },
       },
     },
