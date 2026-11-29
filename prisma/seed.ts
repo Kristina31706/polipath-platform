@@ -284,7 +284,6 @@ async function main() {
       ...c,
       slug: `demo-${slugify(c.title)}`,
       programmeId: arch.id,
-      credits: 8,
       teacherId: teacher.id,
       sections: demoSections(c.title, [
         ["Introduction and course map", "Key vocabulary"],
