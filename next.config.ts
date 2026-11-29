@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Cache Components is off for now: almost every page depends on the signed-in
+  // user and live database content, so plain request-time rendering is simpler.
+  // Revisit once the catalogue pages are stable enough to cache.
   turbopack: {
     rules: {
       "*.css": {
